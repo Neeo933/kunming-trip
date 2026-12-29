@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>我的旅行 · 风里旅行记</title><link rel="stylesheet" href="style.css"><style>
+body{overflow:auto;min-height:100dvh;background:linear-gradient(#fffc,#fffc),url(map.webp) center/cover fixed}article{margin:auto;padding:24px 16px;max-width:970px}section{background:#fffefaee;padding:22px;border-radius:20px;margin-top:20px;box-shadow:var(--shadow)}input,select{min-width:0;max-width:100%;font:inherit;padding:9px;border:1px solid #cddfd9;border-radius:10px;color:inherit;background:white;margin:4px 0}form{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#pic{position:relative;cursor:crosshair}img{width:100%;display:block;border-radius:14px}#pic button{position:absolute;transform:translate(-50%,-50%);background:#267961;border:2px solid white;color:white;border-radius:50%;width:32px;height:32px}#pic .chosen{background:#dc7396}#pic svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}p{font-size:14px}h1{margin-bottom:0}.item{justify-content:space-between;overflow-wrap:anywhere}.item a{color:var(--green);white-space:nowrap}#library button{display:block}#places button{flex:1;text-align:left;justify-content:flex-start}#places div{flex-wrap:wrap}#places .del{flex:none;color:#af5368}#place input{flex:1 1 120px}#place button{flex:none}[hidden]{display:none!important}section{border-radius:6px;border:2px solid #284a40}button.primary{border-radius:4px}</style>
+<article><a href="./">✧　昆明跨年旅行</a><section id="shelf"><h1>我的旅行</h1><div id="library"><a href="./" class="item">昆明跨年旅行 <small>2026.12.30 — 2027.01.04</small></a></div>
+<h2>添加目的地</h2><p>上传一张目的地地图，在图上点选位置，按天添加行程。新旅行和地图只保存在这台设备的当前浏览器中。</p>
+<form id="create"><input name="city" required placeholder="目的地" maxlength="48"><label>出发日期 <input name="start" type="date" required></label><label>地图图片 <input name="pic" type="file" accept="image/png,image/jpeg,image/webp" required></label><button class="primary">创建旅行</button></form></section>
+<section hidden id="editor"><button onclick="location.reload()">全部旅行</button><h2 id="name"></h2><label>游玩日期 <input type="date" id="date"></label><p id="tips">点击地图选定地点，再填写时间和名称。</p><div id="pic"><img alt="目的地地图"></div>
+<form id="place" hidden><input name="time" type="time" required><input name="title" placeholder="地点名称" maxlength="65" required><button class="primary">添加地点</button></form><div id="places"></div></section></article>
+<script>
+const $=q=>document.querySelector(q),db=indexedDB.open('windJourneys',1)
+let current,point,focusId
+db.onupgradeneeded=()=>db.result.createObjectStore('routes',{keyPath:'id'})
+function store(){return db.result.transaction('routes','readwrite').objectStore('routes')}
+function put(){store().put(current).onerror=()=>alert('存储空间不足，未能保存。')}
+db.onsuccess=()=>{store().getAll().onsuccess=e=>e.target.result.forEach(v=>{let b=document.createElement('button');b.className='item';b.textContent=v.city+' · '+v.start;b.onclick=()=>openTrip(v);$('#library').append(b)})}
+$('#create').onsubmit=async e=>{e.preventDefault();let f=e.target.elements,photo=f.pic.files[0];if(!f.city.value.trim())return
+try{await createImageBitmap(photo).then(b=>b.close())}catch{return alert('请换一张可读取的地图图片。')}
+openTrip({id:Date.now(),city:f.city.value.trim(),start:f.start.value,photo,points:[]});put()}
+function openTrip(v){current=v;$('#shelf').hidden=true;$('#editor').hidden=false;$('#name').textContent=v.city;$('#date').min=$('#date').value=v.start;$('img').src=URL.createObjectURL(v.photo);draw()}
+$('#date').onchange=()=>{point=null;focusId=null;draw()}
+$('#pic').onclick=e=>{let b=$('img').getBoundingClientRect();point={x:100*(e.clientX-b.left)/b.width,y:100*(e.clientY-b.top)/b.height};draw();$('#place').scrollIntoView({block:'nearest'})}
+$('#place').onsubmit=e=>{e.preventDefault();let f=e.target.elements;if(!point||!f.title.value.trim()||!$('#date').value||!$('#date').checkValidity())return
+current.points.push({...point,id:Date.now(),date:$('#date').value,time:f.time.value,title:f.title.value.trim()});put();point=null;e.target.reset();draw()}
+function draw(){let pic=$('#pic'),places=$('#places'),arr=current.points.filter(p=>p.date==$('#date').value).sort((a,b)=>a.time.localeCompare(b.time))
+places.replaceChildren();pic.querySelectorAll('button,svg').forEach(b=>b.remove());$('#place').hidden=!point
+pic.insertAdjacentHTML('beforeend','<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="'+arr.map(p=>p.x+','+p.y).join(' ')+'" stroke="#257768" fill="none" stroke-width=".6" stroke-dasharray="1 1"/></svg>')
+function pin(p,n){let b=document.createElement('button');b.textContent=n;b.style.left=p.x+'%';b.style.top=p.y+'%';if(!p.id||focusId===p.id)b.className='chosen';pic.append(b);return b}
+arr.forEach((p,i)=>{let row=document.createElement('div');row.className='item';row.innerHTML='<button></button><a target="_blank" rel="noopener">高德地图</a><button class="del">删除</button>';row.firstChild.textContent=(i+1)+' · '+p.time+' '+p.title;row.querySelector('a').href='https://uri.amap.com/search?keyword='+encodeURIComponent(p.title)+'&city='+encodeURIComponent(current.city)
+row.lastChild.onclick=()=>{if(confirm('删除这个地点？')){current.points=current.points.filter(v=>v.id!==p.id);put();draw()}}
+pin(p,i+1).onclick=row.firstChild.onclick=e=>{e.stopPropagation();focusId=p.id;$('#tips').textContent=p.time+' · '+p.title;draw()};places.append(row)})
+if(point)pin(point,'+')}
+</script></html>

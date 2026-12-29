@@ -1,0 +1,43 @@
+#foodHeader{height:43px;gap:6px;font-size:15px;font-weight:bold;padding:0 12px}
+#foodHeader svg,.tasteHere svg{width:25px;height:25px}
+.tasteHere{display:flex;margin-top:12px;font-weight:bold;font-size:14px;color:#8a4a2c}
+dialog.kitchen{width:min(505px,94vw);padding:20px;background:#fff9e7;border-radius:13px;overflow-wrap:anywhere}
+.kitchen small{color:#726747;font-size:12px}
+.kitchen h2{font-size:22px;margin:2px 0 6px}
+.foodTitle,.foodStats,.cost{display:flex;align-items:center;gap:12px}
+.foodTitle>svg,.ticketHead>svg{width:49px;height:49px}
+.foodStats,.cost{justify-content:space-between;font-size:14px;padding:12px 0;border-top:1px dashed #c7b38e;margin-top:13px}
+.foodStats button,#dishPic,.foodBack{font-weight:bold;color:#20604a}
+.kitchen summary{cursor:pointer;color:#8e4c35;font-size:14px}
+.kitchen details p{font-size:14px;margin:3px}
+.dishGrid,.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0}
+.dish{flex-direction:column;border:1px solid #deceaa;border-radius:9px;background:#fffdf5;padding:13px 4px;gap:3px}
+.dish:hover,#foodHeader:hover{background:#ffedb2}
+.dish svg{width:36px;height:36px;filter:grayscale(1);opacity:.6}
+.dish.lit svg{filter:none;opacity:1}
+.dish em{font:13px sans-serif;color:#916034}
+.dish.lit{background:#fff0c4}
+.ticketHead,#rating,.pass,.duo,.verdict{text-align:center}
+.ticketHead{padding:10px 0;border-bottom:2px dashed #d2bb8d}
+.kitchen .pass{font-size:14px}
+.kitchen .primary{width:100%;margin:10px 0;padding:9px}
+.kitchen .primary:disabled{opacity:.45}
+.duo>div{background:white;border:1px solid #ebdfc4;border-radius:9px;padding:14px 7px}
+.duo p{margin:6px 0;white-space:pre-wrap;font-size:14px}
+.kitchen input:not([hidden]),.kitchen select{background:white;border:1px solid #d9caad;border-radius:6px;padding:7px;font:inherit;max-width:100%}
+#price{width:94px}#dishPic svg{width:18px}
+#mealPhoto img{width:100%;margin-top:10px;border-radius:8px;max-height:310px;object-fit:contain}
+#rating output{display:block;color:#9d6335;font-size:13px}
+#rating select{margin-left:12px}
+.starPick button{color:#d8cfb9;font-size:clamp(30px,9vw,43px);width:18%}
+.gold,.starPick button.gold{color:#e69a20}
+#addDish label{display:grid;gap:5px;margin:12px 0}
+@media(max-width:760px){#foodHeader{height:42px;padding:0 7px}#foodHeader span{display:none}.quick button{padding:3px;gap:2px}.quick button svg{width:14px}dialog.kitchen{padding:14px}}
+@media(max-width:390px){.quick button svg,#brand svg{display:none}#foodHeader svg{width:18px}header{gap:3px}#nav button,#collect{padding:0 6px}}
+.pin .snack{position:absolute;top:0;left:calc(50% + 13px);width:23px;padding:2px;background:#fff9de;border:1px solid #254535;border-radius:50%;filter:grayscale(1)}
+.pin .snack.tasted{filter:none;background:#ffe090}
+.pin .snack svg{display:block;width:17px;height:17px}
+.ticketHead{position:relative}
+.treat{position:absolute;left:50%;translate:-50%;top:28px;display:flex;gap:12px;pointer-events:none;animation:treat 2s both}
+.treat svg{width:33px;height:33px}
+@keyframes treat{0%{opacity:0;scale:.3}35%{opacity:1;scale:1.3}100%{opacity:0;transform:translateY(-65px)}}
