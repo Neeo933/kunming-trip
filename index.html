@@ -295,6 +295,18 @@ dialog.card.newYear{width:min(500px,94vw)}
 @media(max-width:700px){#nav button:first-child span{display:inline;font-size:13px}#nav button:first-child svg{display:none}#nav{gap:4px}.stop b{width:44px;font-size:12px}.stop{font-size:14px;gap:5px}.stop>svg{display:none}}
 #guideBody .budget{font-size:14px;background:#edf3e8;padding:10px 12px;border-radius:8px;margin:10px 0;color:#345741}
 
+</style><style>
+.touchMap #world .prop,.touchMap #world .magic.pickable i,.touchMap #world .pin{pointer-events:auto!important;cursor:pointer;touch-action:none}
+.touchMap #world .pin{min-width:44px;min-height:44px}
+.touchMap #map{cursor:pointer;-webkit-touch-callout:none}
+.touchMap #hint:not(:disabled){pointer-events:auto;min-height:38px;cursor:pointer}
+.touchMap #hint{max-width:90vw;font-size:13px}
+.touchMap .quick button,.touchMap .options button,.touchMap .oars button{min-height:40px;touch-action:manipulation}
+.oars button{display:flex;align-items:center;justify-content:center;gap:7px;padding:6px 14px;border-radius:7px;background:#f6e9c6;min-width:96px;font-weight:bold}
+.walkTarget{position:absolute;width:20px;height:20px;border:3px solid white;border-radius:50%;background:#e5a139;box-shadow:0 0 0 3px #345f48;transform:translate(-50%,-50%) scale(var(--inv));z-index:5}
+.touchMap .pin.seeking span{background:#ffdf8b}
+.touchMap #dateGame{max-height:47dvh;overflow:auto}
+@media(max-height:500px){.touchMap.day #dateGame{bottom:5px}.touchMap #dateGame{max-height:43dvh}}
 </style></head>
 <body><main id="map" aria-label="昆明像素行程示意图"><div id="world"></div></main>
 <header><a href="trips.html" aria-label="我的旅行"><strong id="brand"></strong>⌄</a><div id="nav"></div><button id="collect"></button></header>
@@ -397,6 +409,7 @@ x=Math.max(map.clientWidth-w*z,Math.min(!mobile&&d>=0?342:0,x));y=Math.max(2*oy-
 world.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';world.style.setProperty('--inv',1/z)}
 function fit(){
 mobile=innerWidth<=760
+updateTouchMode()
 let W=map.clientWidth,H=map.clientHeight,L=mobile||d<0?0:342,A=W-L,B=H
 w=mobile?W*1.48:W;h=H
 if(!mobile&&W<1150)w=Math.max(w,760)
@@ -413,7 +426,12 @@ x=ox-w*cx*z/100;y=oy-h*cy*z/100-(d<0?0:mobile?0:14);view()
 function zoom(f,a=ox,b=oy){let nz=Math.min(10,Math.max(1,z*f));x=a-(a-x)*nz/z;y=b-(b-y)*nz/z;z=nz;view();locate()}
 $('#plus').onclick=()=>zoom(1.3);$('#minus').onclick=()=>zoom(.77);$('#reset').onclick=()=>{fit();follow();locate()}
 map.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.87:1.15,e.clientX,e.clientY-map.offsetTop)}
-window.onresize=()=>{draw();fit();follow();locate()}
+window.onresize=()=>{
+ if(modal.open)return
+ const changed=mobile!==(innerWidth<=760)
+ if(changed){stopWalk();station=null;endDate();draw()}
+ fit();follow();locate()
+}
 function draw(){
 let pts=d<0?overview.map(p=>p.slice()):stops(d).flatMap((s,j)=>j&&s[4]==stops(d)[j-1][4]&&s[5]==stops(d)[j-1][5]?[]:[[d,j,s[4],s[5],s[1]]])
 if(innerWidth<=760&&d<0)pts.forEach((p,i)=>p.splice(2,2,...[[41,19],[59,27],[40,32],[74,35],[40,47],[56,43],[64,65],[81,58],[83,73],[85,21]][i]))
@@ -432,7 +450,7 @@ let done=saved['done'+key(i,j)]
 html+='<button aria-label="'+t+'" class="pin '+(d<0?'':'small')+'" style="--c:'+days[i][3]+';left:'+a+'%;top:'+b+'%;animation-delay:'+k*.03+'s" disabled><b>'+(d<0?flag:symbolFor(i,j))+badge(done)+'</b><span>'+t+'</span></button>'})
 points=pts
 world.innerHTML=html
-world.append(actor)
+world.append(actor);updateTouchMode()
 if(typeof foodHeaderReady!=="undefined"&&foodHeaderReady)foodPins()
 if(!pos)pos=[pts[0][2],pts[0][3]]
 place()
@@ -529,12 +547,87 @@ actor.innerHTML='<i>'+heart+'</i>'+doll(0)+doll(1)
 const keys=new Set(), hints=document.createElement('button')
 hints.id='hint';document.body.append(hints)
 let pos, near, points=[],prev=0,step=0
+let touchMode=false, destination=null, gesture=null
+const targetRing=document.createElement('div')
+targetRing.className='walkTarget'
+function updateTouchMode(){
+ touchMode=mobile||navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches
+ document.body.classList.toggle('touchMap',touchMode)
+ world.querySelectorAll('.pin').forEach(pin=>pin.disabled=!touchMode)
+}
+function cancelTarget(){
+ destination=null
+ targetRing.remove()
+ world.querySelector('.pin.seeking')?.classList.remove('seeking')
+}
+function moveTo(a,b,p=null){
+ stopWalk()
+ if(p&&station&&station[0]===p[0]&&station[1]===p[1]){enter();return}
+ station=null;endDate()
+ world.querySelector('.magic')?.remove()
+ destination={a,b,p}
+ if(p){
+  const idx=points.indexOf(p)
+  world.querySelectorAll('.pin')[idx]?.classList.add('seeking')
+ }else{
+  targetRing.style.left=a+'%';targetRing.style.top=b+'%';world.append(targetRing)
+ }
+ locate()
+}
+function moveFrame(dt){
+ const {a,b,p}=destination
+ const dx=(a-pos[0])*w*z/100,dy=(b-pos[1])*h*z/100
+ const len=Math.hypot(dx,dy),distance=Math.min(len,dt*285)
+ if(len){pos[0]+=(a-pos[0])*distance/len;pos[1]+=(b-pos[1])*distance/len}
+ step+=distance
+ actor.classList.add('walking');actor.classList.toggle('stride',Math.floor(step/32)%2===0)
+ place()
+ if(len<=distance+0.01){
+  stopWalk()
+  if(p){celebrate(p);return}
+ }
+ locate()
+}
+map.addEventListener('pointerdown',e=>{
+ if(!touchMode||modal.open||e.button!==0||e.target.closest('.prop,.pickable i'))return
+ if(!e.isPrimary){gesture=null;return}
+ const pin=e.target.closest('.pin')
+ const r=world.getBoundingClientRect()
+ gesture={id:e.pointerId,cx:e.clientX,cy:e.clientY,x:r.left-map.getBoundingClientRect().left,y:r.top-map.getBoundingClientRect().top,p:pin?points[Array.from(world.querySelectorAll('.pin')).indexOf(pin)]:null}
+ map.setPointerCapture(e.pointerId)
+})
+map.addEventListener('pointermove',e=>{
+ const g=gesture
+ if(!g||g.id!==e.pointerId)return
+ const dx=e.clientX-g.cx,dy=e.clientY-g.cy
+ if(!g.pan&&Math.hypot(dx,dy)<9)return
+ if(!g.pan){g.pan=true;stopWalk();locate()}
+ x=g.x+dx;y=g.y+dy;view(false)
+})
+map.addEventListener('pointerup',e=>{
+ const g=gesture
+ if(!g||g.id!==e.pointerId)return
+ gesture=null
+ if(g.pan||modal.open||Math.hypot(e.clientX-g.cx,e.clientY-g.cy)>10)return
+ const r=world.getBoundingClientRect()
+ const a=(e.clientX-r.left)*100/r.width,b=(e.clientY-r.top)*100/r.height
+ if(g.p)moveTo(g.p[2],g.p[3],g.p)
+ else moveTo(Math.max(0,Math.min(100,a)),Math.max(0,Math.min(100,b)))
+})
+for(const event of ['pointercancel','lostpointercapture'])map.addEventListener(event,e=>{if(gesture?.id===e.pointerId)gesture=null})
+map.addEventListener('click',e=>{
+ if(!touchMode||e.detail!==0||!e.target.closest('.pin'))return
+ const p=points[Array.from(world.querySelectorAll('.pin')).indexOf(e.target.closest('.pin'))]
+ if(p)moveTo(p[2],p[3],p)
+})
+hints.onclick=()=>{if(station)enter();else if(near)moveTo(near[2],near[3],near)}
+
 function place(){
  actor.style.left=pos[0]+'%'; actor.style.top=pos[1]+'%'
 }
 function locate(){
  const [a,b]=pos
- let best=100;near=null
+ let best=touchMode?62:100;near=null
  for(const p of points){
   const dist=Math.hypot((a-p[2])*w*z/100,(b-p[3])*h*z/100)
   if(dist<best){best=dist;near=p}
@@ -544,9 +637,9 @@ function locate(){
   if(dist>150){station=null;endDate()}
  }
  let active=station||near
- const label=active?'<kbd>E</kbd> '+active[4]+(station?' · 详情与打卡':' · 探索'):'<kbd>WASD</kbd> 牵手走　靠近景点按 E'
+ const label=touchMode?(destination?(destination.p?'正在前往 · '+destination.p[4]:'再点一下可换目的地'):active?('点击探索 · '+active[4]):'点地图走路 · 点景点探索 · 拖动看地图'):active?'<kbd>E</kbd> '+active[4]+(station?' · 详情与打卡':' · 探索'):'<kbd>WASD</kbd> 牵手走　靠近景点按 E'
  if(hints.innerHTML!==label)hints.innerHTML=label
- hints.disabled=true
+ hints.disabled=!touchMode||!!destination||!active
 }
 function enter(){
  if(modal.open)return
@@ -555,13 +648,13 @@ function enter(){
 }
 
 const controls={KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]}
-function stopWalk(){keys.clear();actor.classList.remove('walking')}
+function stopWalk(){cancelTarget();keys.clear();actor.classList.remove('walking')}
 window.addEventListener('blur',()=>keys.clear())
 window.addEventListener('keyup',e=>keys.delete(e.code))
 window.addEventListener('keydown',e=>{
  if(modal.open||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,textarea,[contenteditable]'))return
  if(outing&&gameKey(e))return
- if(controls[e.code]){e.preventDefault();if(!keys.has(e.code)){
+ if(controls[e.code]){cancelTarget();e.preventDefault();if(!keys.has(e.code)){
    const [dx,dy]=controls[e.code]
    pos[0]+=dx*800/(w*z);pos[1]+=dy*800/(h*z)
    constrain();place();follow();locate()
@@ -585,7 +678,7 @@ function constrain(){
 }
 function tick(now){
  const dt=Math.min(.05,(now-prev)/1000);prev=now
- if(!modal.open&&keys.size){
+ if(!modal.open&&destination){moveFrame(dt)}else if(!modal.open&&keys.size){
   let dx=0,dy=0
   for(let k of keys){dx+=controls[k][0];dy+=controls[k][1]}
   const len=Math.hypot(dx,dy),speed=235*dt
@@ -655,7 +748,7 @@ function celebrate(p){
  }
  // Keep the location and both travellers clear of the itinerary and date bar.
  const left=mobile?0:d<0?0:338
- const W=map.clientWidth-left,H=map.clientHeight-(mobile&&d>=0?0:128)
+ const W=map.clientWidth-left,H=map.clientHeight-(mobile?(d>=0?124:210):128)
  x=left+W/2-a*w*z/100;y=(H+85)/2-b*h*z/100
  view(true);locate()
  startDate(p,fx,type); if(type!=='flower')setTimeout(()=>fx.remove(),5400)
@@ -682,7 +775,7 @@ function mark(i,j){
 }
 let dbPromise,urls=[],cardVersion=0
 function releasePhotos(){cardVersion++;urls.forEach(u=>URL.revokeObjectURL(u));urls=[]}
-modal.addEventListener('close',()=>{if(!modal.open)releasePhotos()})
+modal.addEventListener('close',()=>{if(!modal.open){releasePhotos();if(map.clientHeight!==h||mobile!==(innerWidth<=760))window.onresize()}})
 function photoStore(){
  return dbPromise ||= new Promise((resolve,reject)=>{
   const r=indexedDB.open('kunming-dates',1)
@@ -1157,7 +1250,7 @@ function flowers(){
  const {fx,p}=outing,colors=[]
  fx.classList.add('pickable')
  function refresh(){
-  promptDate((p[0]===4?'← → 选花，空格采摘':'← → 选冬樱，空格采摘')+'　'+colors.length+' / 3')
+  promptDate((touchMode?'轻点花朵，采三枝':p[0]===4?'← → 选花，空格采摘':'← → 选冬樱，空格采摘')+'　'+colors.length+' / 3')
   const preview=document.createElement('span');preview.className='picked'
   preview.innerHTML=colors.map(c=>'<span style="filter:hue-rotate('+c+')">'+scenes.flower+'</span>').join('')
   tray.querySelector('.cue').append(preview)
@@ -1195,7 +1288,7 @@ function camera(type){
   if(diff>.155){promptDate('差一点！等'+name+'进白框再拍',[['按快门',snap]]);return}
   finish(bird?'拍到了并肩飞过的海鸥':sun?'把今天的晚霞装进口袋':'拍到了飞往下一站的飞机')
  }
- promptDate('等'+name+'进入白框，按空格',[['按快门',snap]])
+ promptDate('等'+name+(touchMode?'进入白框，点快门':'进入白框，按空格'),[['按快门',snap]])
 }
 function paddle(type){
  const boat=type==='boat'
@@ -1221,10 +1314,11 @@ function paddle(type){
  }
  function draw(miss=false){
   if(boat){
-   promptDate((miss?'换一边，':'键盘划船 · ')+(n%2?'按 → 右桨':'按 ← 左桨')+'　'+n+'/4')
+   promptDate((miss?'换一边，':touchMode?'交替划船 · ':'键盘划船 · ')+(touchMode?(n%2?'点右桨':'点左桨'):n%2?'按 → 右桨':'按 ← 左桨')+'　'+n+'/4')
    const pair=document.createElement('div')
    pair.className='oars'
-   pair.innerHTML='<span><kbd>←</kbd> 左桨</span><span>右桨 <kbd>→</kbd></span>'
+   pair.innerHTML='<button><kbd>←</kbd> 左桨</button><button>右桨 <kbd>→</kbd></button>'
+   Array.from(pair.children).forEach((btn,i)=>btn.onclick=()=>turn(i))
    pair.children[n%2].className='nextStroke'
    tray.querySelector('.cue').after(pair)
    return
@@ -1237,7 +1331,7 @@ function paddle(type){
 function fireworks(){
  const {stage}=outing
  let n=0
- promptDate('按空格点燃三枚烟花')
+ promptDate(touchMode?'轻点三枚烟花，依次点亮':'按空格点燃三枚烟花')
  for(let a=-1;a<=1;a++){
   const b=prop('点燃烟花',scenes.star,a*88,-98+Math.abs(a)*26,()=>{
    b.disabled=true
